@@ -1,0 +1,83 @@
+name: Rollback production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à restaurer (ex: 1.0.0)"
+        required: true
+        type: string
+
+jobs:
+  rollback:
+    name: Rollback vers v${{ inputs.version }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      packages: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mettre le nom du dépôt en minuscules
+      - name: Mettre le nom du dépôt en minuscules
+        id: repo-lower
+        run: echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Configurer la clé SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          cat >> ~/.ssh/config <<EOF
+          Host raspberry
+            HostName ${{ secrets.DEPLOY_SSH_HOST }}
+            User ${{ secrets.DEPLOY_SSH_USER }}
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking no
+          EOF
+
+      # Vérifier que l'image existe (échec explicite sinon)
+      - name: Vérifier que l'image existe sur GHCR
+        run: |
+          IMAGE="ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}"
+          echo "Vérification de l'image : ${IMAGE}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if ! docker manifest inspect "${IMAGE}" > /dev/null 2>&1; then
+            echo "❌ L'image ${IMAGE} n'existe pas sur GHCR. Rollback annulé."
+            exit 1
+          fi
+          echo "✓ Image trouvée : ${IMAGE}"
+
+      - name: Déployer la version ${{ inputs.version }} en production
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+        run: |
+          IMAGE="ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
+            "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          bash scripts/deploy.sh production "${IMAGE}"
+
+      - name: Smoke test v${{ inputs.version }}
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+        run: bash scripts/smoke-test.sh "${{ inputs.version }}"
+
+      - name: Résumé du rollback
+        if: success()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## ↩️ Rollback production réussi
+
+          | Champ           | Valeur |
+          |-----------------|--------|
+          | **Version**     | \`${{ inputs.version }}\` |
+          | **Image**       | \`ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}\` |
+          | **Déclenché par** | ${{ github.actor }} |
+          | **Date**        | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |
+          | **Cible**       | Raspberry Pi 5 — 192.168.1.70 |
+          EOF
