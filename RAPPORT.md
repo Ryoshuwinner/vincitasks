@@ -46,13 +46,16 @@ Le cache réduit le temps d'installation de 23 s à 8 s (gain de ~65 %). Dès le
 
 ### Infrastructure cible
 
-Le déploiement cible un **Raspberry Pi 5** accessible en SSH sur le réseau local :
+Le déploiement cible un **Raspberry Pi 5** exposé publiquement via la Freebox :
 
-- Adresse IP : `192.168.1.70`
+- Hôte public : `ryoshufan.freeboxos.fr` (redirection de port Freebox)
+- Port SSH : `31111` (NAT → port 22 du Pi en `192.168.1.70`)
 - Utilisateur SSH : `pi`
 - Docker installé sur le Pi, images tirées depuis GHCR
 
-Les jobs `deploy-recette` et `deploy-production` du pipeline se connectent au Pi via SSH (clé dans le secret `DEPLOY_SSH_KEY`) et y exécutent `docker pull` + `docker run`. Le smoke test interroge également l'API via SSH (`curl http://localhost:8000/health` exécuté sur le Pi).
+Commande de connexion : `ssh -p 31111 pi@ryoshufan.freeboxos.fr`
+
+Les jobs `deploy-recette` et `deploy-production` du pipeline se connectent au Pi via SSH (clé dans le secret `DEPLOY_SSH_KEY`, port dans `DEPLOY_SSH_PORT`) et y exécutent `docker pull` + `docker run`. Le smoke test interroge l'API via SSH (`curl http://localhost:8000/health` exécuté sur le Pi).
 
 ### TP 2A — Dockerfile multi-stage
 

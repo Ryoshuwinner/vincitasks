@@ -19,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Mettre le nom du dépôt en minuscules
       - name: Mettre le nom du dépôt en minuscules
         id: repo-lower
         run: echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -29,16 +28,9 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          cat >> ~/.ssh/config <<EOF
-          Host raspberry
-            HostName ${{ secrets.DEPLOY_SSH_HOST }}
-            User ${{ secrets.DEPLOY_SSH_USER }}
-            IdentityFile ~/.ssh/deploy_key
-            StrictHostKeyChecking no
-          EOF
+          ssh-keyscan -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" \
+            >> ~/.ssh/known_hosts 2>/dev/null || true
 
-      # Vérifier que l'image existe (échec explicite sinon)
       - name: Vérifier que l'image existe sur GHCR
         run: |
           IMAGE="ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}"
@@ -50,20 +42,26 @@ jobs:
           fi
           echo "✓ Image trouvée : ${IMAGE}"
 
+      - name: Login GHCR sur le Pi
+        run: |
+          ssh -p "${{ secrets.DEPLOY_SSH_PORT }}" \
+            -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+            "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
+            "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+
       - name: Déployer la version ${{ inputs.version }} en production
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
         run: |
           IMAGE="ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}"
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
-            "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
-            "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
           bash scripts/deploy.sh production "${IMAGE}"
 
       - name: Smoke test v${{ inputs.version }}
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
         run: bash scripts/smoke-test.sh "${{ inputs.version }}"
 
@@ -73,11 +71,11 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## ↩️ Rollback production réussi
 
-          | Champ           | Valeur |
-          |-----------------|--------|
-          | **Version**     | \`${{ inputs.version }}\` |
-          | **Image**       | \`ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}\` |
+          | Champ             | Valeur |
+          |-------------------|--------|
+          | **Version**       | \`${{ inputs.version }}\` |
+          | **Image**         | \`ghcr.io/${{ steps.repo-lower.outputs.repo }}:${{ inputs.version }}\` |
           | **Déclenché par** | ${{ github.actor }} |
-          | **Date**        | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |
-          | **Cible**       | Raspberry Pi 5 — 192.168.1.70 |
+          | **Date**          | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |
+          | **Cible**         | Raspberry Pi 5 — ryoshufan.freeboxos.fr:31111 |
           EOF

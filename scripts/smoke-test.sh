@@ -3,13 +3,14 @@ set -euo pipefail
 
 EXPECTED="$1"
 
-PI_HOST="${DEPLOY_SSH_HOST:-192.168.1.70}"
+PI_HOST="${DEPLOY_SSH_HOST:-ryoshufan.freeboxos.fr}"
+PI_PORT="${DEPLOY_SSH_PORT:-31111}"
 PI_USER="${DEPLOY_SSH_USER:-pi}"
 
-echo "Smoke test : version attendue = ${EXPECTED} sur ${PI_HOST}"
+echo "Smoke test : version attendue = ${EXPECTED} sur ${PI_HOST}:${PI_PORT}"
 
 for i in $(seq 1 20); do
-  BODY=$(ssh -o StrictHostKeyChecking=no "${PI_USER}@${PI_HOST}" \
+  BODY=$(ssh -p "${PI_PORT}" -o StrictHostKeyChecking=no "${PI_USER}@${PI_HOST}" \
     "curl -fsS http://localhost:8000/health" 2>/dev/null) && true
 
   if [ -n "${BODY}" ]; then
