@@ -20,26 +20,14 @@ Dépôt : https://github.com/Ryoshuwinner/vincitasks
 
 ### Preuve du refus de push direct (étape 4)
 
-> ⚠️ Capture d'écran à ajouter ici.  
-> Commande exécutée : `git push` depuis `main` après ajout d'un commit de test.  
-> Résultat attendu : `GH013: Repository rule violations found` / `protected branch hook declined`.  
-> Annulation effectuée avec : `git reset --hard origin/main`.
+Commande exécutée : `git push` depuis `main` après ajout d'un commit de test.  
+Annulation effectuée avec : `git reset --hard origin/main`.
 
-### Durée du pipeline – mesures de cache pip (étape 11)
+![Refus de push direct sur main](pushdenied.png)
 
-| Passage | Durée `pip install` |
-|---|---|
-| Sans cache (1er run) | *(à relever dans GitHub Actions)* |
-| Avec cache – 1er passage | *(à relever)* |
-| Avec cache – 2e passage | *(à relever)* |
+### Durée du pipeline avant / après cache
 
-> Le cache est activé via `cache: pip` sur `actions/setup-python`. Le gain attendu est significatif dès le 2e passage (téléchargement évité, restauration depuis le cache du runner).
-
-### Durée totale du job et feedback (étape 8-9)
-
-> Durée totale du job : *(à relever dans l'onglet Actions)*  
-> Durée de l'étape `pip install` : *(à relever)*  
-> Délai entre le push et la détection de l'échec de test : environ la durée du job. Cette durée est critique pour l'équipe : plus elle est courte, plus les développeurs obtiennent un retour rapide et peuvent corriger une régression avant qu'elle ne bloque d'autres personnes.
+> À compléter lors de l'étape pipeline (Jour 2).
 
 ### Difficultés rencontrées
 
