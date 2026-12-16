@@ -23,13 +23,15 @@ jobs:
         id: repo-lower
         run: echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Configurer la clé SSH
+      - name: Charger la clé SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Ajouter le Pi aux known_hosts
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" \
-            >> ~/.ssh/known_hosts 2>/dev/null || true
+            >> ~/.ssh/known_hosts 2>/dev/null
 
       - name: Vérifier que l'image existe sur GHCR
         run: |
@@ -45,7 +47,6 @@ jobs:
       - name: Login GHCR sur le Pi
         run: |
           ssh -p "${{ secrets.DEPLOY_SSH_PORT }}" \
-            -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
             "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
             "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
 
