@@ -20,10 +20,10 @@ Dépôt : https://github.com/Ryoshuwinner/vincitasks
 
 ### Preuve du refus de push direct (étape 4)
 
-> ⚠️ Capture d'écran à ajouter ici.  
-> Commande exécutée : `git push` depuis `main` après ajout d'un commit de test.  
-> Résultat attendu : `GH013: Repository rule violations found` / `protected branch hook declined`.  
-> Annulation effectuée avec : `git reset --hard origin/main`.
+Commande exécutée : `git push` depuis `main` après ajout d'un commit de test.  
+Annulation effectuée avec : `git reset --hard origin/main`.
+
+![Refus de push direct sur main](pushdenied.png)
 
 ### Durée du pipeline avant / après cache
 
