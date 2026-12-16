@@ -25,9 +25,17 @@ Annulation effectuée avec : `git reset --hard origin/main`.
 
 ![Refus de push direct sur main](pushdenied.png)
 
-### Durée du pipeline avant / après cache
+### Durée du pipeline – mesures de cache pip (étape 11)
 
-> À compléter lors de l'étape pipeline (Jour 2).
+Durée totale du job : ~30 secondes. Durée du job `lint` (ruff) : 10-15 secondes pour toutes les exécutions (pas de cache pip significatif sur ce job vu la faible quantité de dépendances).
+
+| Passage | Durée `pip install` (job `test`) |
+|---|---|
+| 1er run (sans cache) | 23 s |
+| 2e run (cache restauré) | 8 s |
+| 3e run (cache restauré) | 8 s |
+
+Le cache réduit le temps d'installation de 23 s à 8 s (gain de ~65 %). Dès le 2e run, les wheels sont restaurées depuis le cache du runner sans téléchargement réseau, ce qui accélère chaque PR et réduit la charge sur PyPI.
 
 ### Difficultés rencontrées
 
