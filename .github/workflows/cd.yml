@@ -28,7 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Mettre le nom du dépôt en minuscules (obligatoire pour GHCR)
       - name: Mettre le nom du dépôt en minuscules
         id: repo-lower
         run: echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -66,7 +65,7 @@ jobs:
           cache-to: type=gha,mode=max
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Job 2 : Déploiement en recette (Raspberry Pi 192.168.1.70)
+# Job 2 : Déploiement en recette (Raspberry Pi — ryoshufan.freeboxos.fr:31111)
 # ─────────────────────────────────────────────────────────────────────────────
   deploy-recette:
     name: Déployer en recette
@@ -79,38 +78,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Préparer la clé SSH pour le Raspberry Pi
       - name: Configurer la clé SSH
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          cat >> ~/.ssh/config <<EOF
-          Host raspberry
-            HostName ${{ secrets.DEPLOY_SSH_HOST }}
-            User ${{ secrets.DEPLOY_SSH_USER }}
-            IdentityFile ~/.ssh/deploy_key
-            StrictHostKeyChecking no
-          EOF
+          ssh-keyscan -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" \
+            >> ~/.ssh/known_hosts 2>/dev/null || true
 
-      - name: Déployer sur le Raspberry Pi (recette)
-        env:
-          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GHCR_USER: ${{ github.actor }}
+      - name: Login GHCR sur le Pi
         run: |
-          export DEPLOY_SSH_KEY_PATH=~/.ssh/deploy_key
-          # Passer les credentials GHCR au Pi via SSH pour le docker login
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+          ssh -p "${{ secrets.DEPLOY_SSH_PORT }}" \
+            -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
             "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
             "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
-          bash scripts/deploy.sh recette "${{ needs.image.outputs.image-ref }}"
+
+      - name: Déployer (recette)
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+        run: bash scripts/deploy.sh recette "${{ needs.image.outputs.image-ref }}"
 
       - name: Smoke test recette
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
         run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
 
@@ -133,28 +126,27 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ secrets.DEPLOY_SSH_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          cat >> ~/.ssh/config <<EOF
-          Host raspberry
-            HostName ${{ secrets.DEPLOY_SSH_HOST }}
-            User ${{ secrets.DEPLOY_SSH_USER }}
-            IdentityFile ~/.ssh/deploy_key
-            StrictHostKeyChecking no
-          EOF
+          ssh-keyscan -p "${{ secrets.DEPLOY_SSH_PORT }}" -H "${{ secrets.DEPLOY_SSH_HOST }}" \
+            >> ~/.ssh/known_hosts 2>/dev/null || true
 
-      - name: Déployer sur le Raspberry Pi (production)
-        env:
-          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+      - name: Login GHCR sur le Pi
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+          ssh -p "${{ secrets.DEPLOY_SSH_PORT }}" \
+            -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
             "${{ secrets.DEPLOY_SSH_USER }}@${{ secrets.DEPLOY_SSH_HOST }}" \
             "echo '${{ secrets.GITHUB_TOKEN }}' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
-          bash scripts/deploy.sh production "${{ needs.image.outputs.image-ref }}"
+
+      - name: Déployer (production)
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+        run: bash scripts/deploy.sh production "${{ needs.image.outputs.image-ref }}"
 
       - name: Smoke test production
         env:
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
         run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
 
@@ -170,7 +162,7 @@ jobs:
           | **Commit**  | \`${{ github.sha }}\` |
           | **Auteur**  | ${{ github.actor }} |
           | **Date**    | $(date -u '+%Y-%m-%d %H:%M:%S UTC') |
-          | **Cible**   | Raspberry Pi 5 — 192.168.1.70 |
+          | **Cible**   | Raspberry Pi 5 — ryoshufan.freeboxos.fr:31111 |
           EOF
 
 # ─────────────────────────────────────────────────────────────────────────────
