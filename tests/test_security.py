@@ -4,9 +4,7 @@ Ces tests ont été écrits avant la correction (TDD) :
 - ils échouaient sur l'ancien code
 - ils passent sur le code corrigé
 """
-import importlib
 
-import pytest
 
 
 # ─────────────────────────────────────────────────────────────────────────────
