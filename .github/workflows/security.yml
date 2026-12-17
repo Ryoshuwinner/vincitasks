@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: gitleaks/gitleaks-action@0e3d99b1dc0b39da3e17de27ba6ea53d1a99c08f  # v2.3.9
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7  # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -56,7 +56,7 @@ jobs:
             || true   # non bloquant : on veut toujours uploader le rapport
 
       - name: Uploader le rapport SARIF
-        uses: github/codeql-action/upload-sarif@45775bd8235c68ba998cffa5171334d58593da47  # v3.28.1
+        uses: github/codeql-action/upload-sarif@b6a472f63d85b9c78a3ac5e89422239fc15e9b3c  # v3.28.1
         with:
           sarif_file: semgrep.sarif
         continue-on-error: true  # SARIF upload nécessite le plan Advanced Security
@@ -108,14 +108,13 @@ jobs:
         run: pip-audit -r requirements.txt
 
       - name: Trivy – scan filesystem (HIGH/CRITICAL, bloquant)
-        uses: aquasecurity/trivy-action@18f2505d8f03b11e39b2d80b53b3e9b3a7e4b5e3  # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-          trivy-config: .trivyignore
 
   # ─────────────────────────────────────────────────────────────────────────
   # Job 5 : Scan image Docker + SBOM CycloneDX (bloquant)
@@ -134,16 +133,15 @@ jobs:
         run: docker build --build-arg APP_VERSION=ci-scan -t vincitasks:scan .
 
       - name: Trivy – scan image (HIGH/CRITICAL, bloquant)
-        uses: aquasecurity/trivy-action@18f2505d8f03b11e39b2d80b53b3e9b3a7e4b5e3  # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           image-ref: vincitasks:scan
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-          trivy-config: .trivyignore
 
       - name: Trivy – générer SBOM CycloneDX
-        uses: aquasecurity/trivy-action@18f2505d8f03b11e39b2d80b53b3e9b3a7e4b5e3  # v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           image-ref: vincitasks:scan
           format: cyclonedx
