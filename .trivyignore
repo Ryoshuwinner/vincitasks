@@ -1,0 +1,23 @@
+# .trivyignore – Exceptions documentées aux règles Trivy
+#
+# Format : <CVE-ID>
+# Chaque entrée DOIT être accompagnée d'un commentaire précisant :
+#   - la justification
+#   - le nom du validateur (RSSI ou responsable sécurité)
+#   - la date d'expiration (30 jours max, règle R8 PSSI)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# EXEMPLE FICTIF – À remplacer par une vraie exception si nécessaire
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# CVE-2023-XXXXX
+# Justification  : Pas de correctif disponible upstream pour python:3.12-slim
+#                  à la date d'écriture ; la fonctionnalité affectée
+#                  (parseur multipart) n'est pas utilisée par VinciTasks.
+# Validé par     : RSSI VinciTasks (fictif)
+# Date d'expiration : 2027-01-16  (30 jours à compter du 2026-12-17)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# Pour ajouter une vraie exception, décommenter et adapter le bloc ci-dessous :
+# ─────────────────────────────────────────────────────────────────────────────
+# CVE-XXXX-XXXXX

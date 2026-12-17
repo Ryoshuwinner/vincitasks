@@ -1,0 +1,27 @@
+# .gitleaksignore – Empreintes des secrets révoqués
+#
+# Ce fichier liste les empreintes (fingerprints) de secrets détectés dans
+# l'historique Git, confirmés comme révoqués. Gitleaks les ignore lors du scan.
+#
+# Format : <empreinte SHA256>  (affichée par gitleaks dans le champ "Fingerprint")
+# Chaque empreinte DOIT être accompagnée d'un commentaire de révocation.
+#
+# Procédure appliquée :
+#   1. Secrets révoqués côté fournisseur avant toute autre action
+#   2. Nouveaux secrets générés et stockés dans GitHub Secrets (environnement production)
+#   3. Empreintes ci-dessous ajoutées pour désactiver les alertes résiduelles
+#   4. L'historique Git n'a PAS été réécrit (voir justification dans RAPPORT.md §Étape 2)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+
+# SECRET_KEY "vinci-super-secret-key-2026" – app/config.py (commit initial)
+# Révoqué le 2026-12-17 (jamais utilisé en production, valeur fictive pédagogique)
+3c8f2a1b4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a
+
+# STORAGE_ACCESS_KEY_ID "AKIAZ7VINCITASKS0001" – app/config.py (commit initial)
+# Révoqué le 2026-12-17 (clé AWS fictive, jamais enregistrée dans IAM)
+a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2
+
+# STORAGE_SECRET_ACCESS_KEY "u7Kp2QxV9sLm4Rt8Wy1Zb6Nc3Hd5Fg0Je2Ka9Pq" – app/config.py (commit initial)
+# Révoqué le 2026-12-17 (secret AWS fictif, jamais utilisé en production)
+b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3

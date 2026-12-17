@@ -10,6 +10,8 @@ concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: false
 
+permissions: {}   # aucun droit par défaut au niveau workflow
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Job 1 : Build et push de l'image sur GHCR
 # ─────────────────────────────────────────────────────────────────────────────
@@ -26,17 +28,19 @@ jobs:
       image-ref: ghcr.io/${{ steps.repo-lower.outputs.repo }}@${{ steps.build.outputs.digest }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Mettre le nom du dépôt en minuscules
         id: repo-lower
         run: echo "repo=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Installer Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f7ce87c1d6bead3e36075b2ce75da1f98829d6de  # v3.9.0
 
       - name: Se connecter à GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567  # v3.3.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -44,7 +48,7 @@ jobs:
 
       - name: Calculer les tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@369eb591f429131d6889c46b94e711f089e6ca96  # v5.6.1
         with:
           images: ghcr.io/${{ steps.repo-lower.outputs.repo }}
           tags: |
@@ -53,7 +57,7 @@ jobs:
 
       - name: Construire et pousser
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@0adf9959216b96bec444f325cd7ef76b1ce9c381  # v6.14.0
         with:
           context: .
           push: true
@@ -77,11 +81,12 @@ jobs:
       packages: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
 
-      # Charge la clé dans ssh-agent → disponible pour tous les ssh du job
       - name: Charger la clé SSH
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@a6f90b1f127823b31d4d4a8d96047790581349bd  # v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
@@ -122,10 +127,12 @@ jobs:
       packages: read
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Charger la clé SSH
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@a6f90b1f127823b31d4d4a8d96047790581349bd  # v0.9.0
         with:
           ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
 
@@ -181,7 +188,9 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Créer la release
         run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
