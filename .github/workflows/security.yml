@@ -1,0 +1,155 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"   # chaque lundi à 06h00 UTC
+  workflow_dispatch:
+
+permissions: {}   # aucun droit par défaut au niveau workflow
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 1 : Détection de secrets (gitleaks)
+  # ─────────────────────────────────────────────────────────────────────────
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7  # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 2 : SAST – Semgrep (non bloquant, rapport SARIF)
+  # ─────────────────────────────────────────────────────────────────────────
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Semgrep scan
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config p/owasp-top-ten \
+            --sarif \
+            --output semgrep.sarif \
+            || true   # non bloquant : on veut toujours uploader le rapport
+
+      - name: Uploader le rapport SARIF
+        uses: github/codeql-action/upload-sarif@b6a472f63d85b9c78a3ac5e89422239fc15e9b3c  # v3.28.1
+        with:
+          sarif_file: semgrep.sarif
+        continue-on-error: true  # SARIF upload nécessite le plan Advanced Security
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 3 : SAST – Bandit (bloquant, medium+)
+  # ─────────────────────────────────────────────────────────────────────────
+  bandit:
+    name: SAST (Bandit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Installer Bandit
+        run: pip install bandit
+
+      - name: Bandit scan (medium+, bloquant)
+        run: bandit -r app wsgi.py --severity-level medium
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 4 : SCA – pip-audit + Trivy filesystem (bloquant)
+  # ─────────────────────────────────────────────────────────────────────────
+  sca:
+    name: SCA (pip-audit + Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b  # v5.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Installer pip-audit
+        run: pip install pip-audit
+
+      - name: pip-audit
+        run: pip-audit -r requirements.txt
+
+      - name: Trivy – scan filesystem (HIGH/CRITICAL, bloquant)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Job 5 : Scan image Docker + SBOM CycloneDX (bloquant)
+  # ─────────────────────────────────────────────────────────────────────────
+  image:
+    name: Image scan + SBOM
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Build image locale
+        run: docker build --build-arg APP_VERSION=ci-scan -t vincitasks:scan .
+
+      - name: Trivy – scan image (HIGH/CRITICAL, bloquant)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: vincitasks:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy – générer SBOM CycloneDX
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: vincitasks:scan
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Archiver le SBOM (90 jours)
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08  # v4.5.0
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom.cdx.json
+          retention-days: 90

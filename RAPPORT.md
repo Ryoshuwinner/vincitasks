@@ -133,4 +133,123 @@ La version `v1.1.0` est un **incrément mineur** (le chiffre du milieu passe de 
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
+### Étape 1 — Inventaire des secrets (gitleaks + bandit)
+
+Commande exécutée : `gitleaks git -v` sur l'historique complet du dépôt.
+
+#### Leaks détectés par le job `secrets` (workflow Security)
+
+![Leaks interceptés par gitleaks dans le pipeline CI](images/leaks%20attrapé.png)
+
+| Fichier et ligne | Règle gitleaks | Vrai secret ou faux positif ? | Justification |
+|---|---|---|---|
+| `app/config.py` (ligne 7) | `generic-api-key` | **Vrai secret** (fictif) | `SECRET_KEY = "vinci-super-secret-key-2026"` — valeur en dur dans le code source, commitée dans l'historique |
+| `app/config.py` (ligne 8) | `aws-access-token` | **Vrai secret** (fictif) | `STORAGE_ACCESS_KEY_ID = "AKIAZ7VINCITASKS0001"` — format Access Key ID AWS reconnu par gitleaks |
+| `app/config.py` (ligne 9) | `aws-secret-access-key` | **Vrai secret** (fictif) | `STORAGE_SECRET_ACCESS_KEY = "u7Kp2QxV9sLm4Rt8Wy1Zb6Nc3Hd5Fg0Je2Ka9Pq"` — 40 caractères, format typique d'une clé secrète AWS |
+
+Bandit (`bandit -r app wsgi.py`) lève également une alerte **B105** (*hardcoded_password_string*) sur les mêmes lignes. Les deux outils détectent les mêmes secrets car ils utilisent des patterns similaires (expressions régulières sur des noms de variables contenant `KEY`, `SECRET`, `PASSWORD`), mais avec des approches différentes : gitleaks analyse l'entropie et le contexte Git complet (y compris l'historique), tandis que Bandit fait une analyse statique AST ligne par ligne. Bandit manque donc les secrets supprimés dans des commits antérieurs, que gitleaks trouve dans l'historique.
+
+### Étape 2 — Procédure de remédiation
+
+**Procédure à appliquer si ces secrets étaient réels :**
+
+1. **Révoquer en premier** (avant toute autre action) : désactiver la clé AWS `AKIAZ7VINCITASKS0001` dans la console IAM, régénérer `SECRET_KEY` et `STORAGE_SECRET_ACCESS_KEY`. La révocation est prioritaire car tant que les secrets sont actifs, chaque seconde compte.
+
+2. **Évaluer l'exposition** : vérifier les logs CloudTrail / accès S3 sur les 90 derniers jours pour détecter tout usage anormal des credentials. Si le dépôt est public, considérer que les secrets sont compromis dès le premier commit.
+
+3. **Qui prévenir** :
+   - L'équipe sécurité / RSSI immédiatement (délai R1 : 24 h max)
+   - Le responsable infrastructure (pour vérifier les accès AWS)
+   - Si données personnelles exposées : DPO pour évaluation RGPD
+
+4. **Nouveaux secrets** : générer de nouveaux credentials, les stocker dans GitHub Secrets (environnement `production`) et ne plus jamais les mettre dans le code.
+
+5. **Vérification** : relancer `gitleaks git -v` et `bandit` pour confirmer l'absence de nouveaux secrets.
+
+**Réécriture de l'historique Git — analyse :**
+
+| Aspect | Réécriture (`git filter-repo`) | Pas de réécriture |
+|---|---|---|
+| Avantages | Supprime le secret du dépôt clonable ; réduit le risque pour les nouveaux clones | Simplicité, pas de divergence pour les contributeurs existants |
+| Risques | Casse tous les clones existants ; SHA de commits modifiés ; nécessite un force-push sur toutes les branches | Le secret reste dans l'historique et peut être récupéré par `git checkout` |
+| Ce que ça ne résout pas | Si le dépôt était public, le secret a potentiellement été indexé par des scanners (GitHub Secret Scanning, truffleHog...). La révocation immédiate est la seule protection réelle. | — |
+
+**Conclusion** : la révocation rend le secret inutile, ce qui est l'objectif principal. La réécriture est un complément utile pour les nouveaux clones, mais ne remplace pas la révocation et génère une dette opérationnelle significative. Sur ce dépôt pédagogique, les secrets étant fictifs, la réécriture n'est pas nécessaire ; les empreintes sont listées dans `.gitleaksignore`.
+
+### Étape 4 — Pourquoi gitleaks échoue-t-il même après suppression des secrets ?
+
+Gitleaks en mode `git` scanne l'**historique complet** du dépôt (option `fetch-depth: 0`). Même si les valeurs en dur ont été retirées du code dans un commit récent, elles restent présentes dans les blobs des commits antérieurs. Le job `secrets` les détecte donc encore. Le fichier `.gitleaksignore` liste les empreintes de ces secrets révoqués pour désactiver les alertes résiduelles sans supprimer l'historique.
+
+#### Capture — hook pre-commit refusant un commit avec un faux token `ghp_`
+
+![Hook pre-commit gitleaks refusant un commit contenant un token GitHub](images/gitleaks_refus.png)
+
+### Étape 9 — Corrections de sécurité (TDD)
+
+#### Injection SQL — `/tasks/search` (CWE-89)
+
+**Ancien code :**
+```python
+query = "SELECT * FROM tasks WHERE title LIKE '%" + q + "%'"
+rows = get_db().execute(query).fetchall()
+```
+
+**Nouveau code :**
+```python
+rows = get_db().execute(
+    "SELECT * FROM tasks WHERE title LIKE ?", (f"%{q}%",)
+).fetchall()
+```
+
+Test écrit en premier (`test_search_sql_injection_renvoie_zero_tache`) : échouait sur l'ancien code (renvoyait toutes les tâches avec `' OR '1'='1`), passe sur le nouveau.
+
+#### Désérialisation YAML non sécurisée — `/tasks/import` (CWE-502)
+
+**Ancien code :**
+```python
+data = yaml.load(request.get_data(as_text=True), Loader=yaml.Loader)
+```
+
+**Nouveau code :**
+```python
+data = yaml.safe_load(request.get_data(as_text=True))
+```
+
+`yaml.Loader` permet l'exécution de code Python arbitraire via `!!python/object/apply:os.system`. `yaml.safe_load` refuse ces tags et renvoie une `YAMLError` interceptée → HTTP 400.
+
+Test (`test_import_yaml_unsafe_payload_refuse`) : échouait sur l'ancien code (exécutait `id` ou levait une exception non gérée), passe sur le nouveau (HTTP 400 propre).
+
+#### Serveur de développement — `wsgi.py`
+
+**Ancien code :**
+```python
+app.run(host="0.0.0.0", port=8000, debug=True)
+```
+
+**Nouveau code :**
+```python
+app.run(host="127.0.0.1", port=8000, debug=False)
+```
+
+`debug=True` expose le débogueur Werkzeug interactif (exécution de code arbitraire via le PIN). `0.0.0.0` expose le serveur de développement sur toutes les interfaces. En production, gunicorn est utilisé (voir `CMD` dans le Dockerfile).
+
+---
+
+### Étape 12 — Matrice de conformité PSSI (R1–R10)
+
+| Règle | Contrôle automatisé | Où dans le pipeline | Preuve produite | Limite / Risque résiduel |
+|---|---|---|---|---|
+| **R1** – Aucun secret dans le code ni l'historique ; révocation sous 24 h | gitleaks-action (job `secrets`) + pre-commit hook gitleaks | `security.yml` / pre-commit | Workflow échoue si secret détecté ; `.gitleaksignore` liste les révoqués | L'historique contient encore les blobs des commits passés ; gitleaks ne peut pas vérifier que la révocation a eu lieu côté fournisseur |
+| **R2** – Revue par un tiers + approbation tracée avant prod | Branch protection (`Require PR`, `Dismiss stale reviews`, `Require CODEOWNERS review`) + environnement `production` avec reviewer requis | Paramètres GitHub (hors pipeline) | Merge log GitHub, historique des approbations | Ne couvre pas les push directs via API si les protections sont contournées par un admin |
+| **R3** – Aucune vuln haute/critique corrigeable en prod | pip-audit + Trivy (fs + image), `exit-code: 1`, `ignore-unfixed: true` | `security.yml` jobs `sca` et `image` | Logs workflow bloquants ; Trivy exit-code ≠ 0 empêche le merge | Les vulns sans correctif (`ignore-unfixed: true`) ne bloquent pas ; nécessite une dérogation documentée dans `.trivyignore` |
+| **R4** – Analyse statique à chaque modif ; medium bloquant | Bandit (`--severity-level medium`) bloquant + Semgrep (rapport SARIF non bloquant) | `security.yml` jobs `bandit` et `sast` | Bandit fait échouer le job ; rapport Semgrep visible dans l'onglet Security | Semgrep non bloquant pour éviter les faux positifs ; les règles Bandit couvrent surtout Python standard, pas les frameworks |
+| **R5** – Image conteneur minimale, sans root, analysée avant publication | Dockerfile multi-stage sur `python:3.12-slim`, `USER 10001`, Trivy scan avant push | `security.yml` job `image` + Dockerfile | Trivy exit-code ; `docker exec id` → `uid=10001` | L'image de base `python:3.12-slim` peut contenir des vulns OS sans correctif ; Dependabot surveille les mises à jour hebdomadaires |
+| **R6** – SBOM produit et conservé à chaque version | Trivy génère un SBOM CycloneDX archivé 90 jours via `upload-artifact` | `security.yml` job `image` | Artefact `sbom-<sha>.cdx.json` dans GitHub Actions (90 jours) | Le SBOM couvre les packages détectés par Trivy ; les dépendances systèmes non packagées peuvent manquer |
+| **R7** – Moindre privilège ; secrets dans un coffre | `permissions: {}` au niveau workflow + permissions minimales par job ; secrets dans GitHub Secrets (environnement `production`) | Tous les workflows (`ci.yml`, `cd.yml`, `security.yml`) | YAML des workflows auditables ; secrets jamais visibles dans les logs | GitHub Secrets n'est pas un vrai coffre-fort (pas de rotation automatique, pas d'audit d'accès granulaire) ; idéalement HashiCorp Vault ou AWS Secrets Manager |
+| **R8** – Dérogation justifiée, validée RSSI, ≤ 30 jours | `.trivyignore` avec commentaires obligatoires (CVE, justification, validé par, expiration) | `security.yml` jobs `sca` et `image` (lit `.trivyignore`) | Fichier `.trivyignore` versionné et auditable | La date d'expiration n'est pas vérifiée automatiquement ; un CVE pourrait rester ignoré après expiration sans alerte |
+| **R9** – Tests de sécurité dynamiques en recette avant prod | **Non couverte** par le pipeline actuel | — | — | **Proposition** : ajouter un job DAST avec OWASP ZAP (`zaproxy/action-baseline@v0.12.0`) dans `security.yml`, déclenché après `deploy-recette` et avant `deploy-production` |
+| **R10** – Logs et preuves conservés ≥ 90 jours | `retention-days: 90` sur les artefacts (`upload-artifact`) ; logs GitHub Actions conservés 90 jours par défaut | `security.yml` job `image` (SBOM) ; paramètre GitHub Actions | Artefacts SBOM avec `retention-days: 90` ; rapports JUnit avec `retention-days` par défaut | Les logs de workflow GitHub gratuit sont conservés 90 jours ; au-delà, nécessite un export vers S3 ou un SIEM |
+
+
+
 ## Jour 4 – DAST, non-régression, performance du pipeline

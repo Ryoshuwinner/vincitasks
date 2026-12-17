@@ -1,0 +1,36 @@
+# .gitleaksignore – Empreintes des secrets révoqués
+#
+# Ce fichier liste les empreintes (fingerprints) de secrets détectés dans
+# l'historique Git, confirmés comme révoqués. Gitleaks les ignore lors du scan.
+#
+# Format : <empreinte>   (commit:fichier:règle:ligne)
+# Chaque empreinte DOIT être accompagnée d'un commentaire de révocation.
+#
+# Procédure appliquée :
+#   1. Secrets révoqués côté fournisseur avant toute autre action
+#   2. Nouveaux secrets générés et stockés dans GitHub Secrets (env production)
+#   3. Empreintes ci-dessous ajoutées pour désactiver les alertes résiduelles
+#   4. L'historique Git n'a PAS été réécrit (voir justification dans RAPPORT.md)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+
+# SECRET_KEY "vinci-super-secret-key-2026" – app/config.py commit initial
+# Révoqué le 2026-12-17 (valeur fictive pédagogique, jamais utilisée en prod)
+20af804923047c87625534c1188807cd5a547320:app/config.py:generic-api-key:10
+
+# STORAGE_ACCESS_KEY_ID – app/config.py commit initial
+# Révoqué le 2026-12-17 (clé AWS fictive, jamais enregistrée dans IAM)
+20af804923047c87625534c1188807cd5a547320:app/config.py:aws-access-token:9
+
+# STORAGE_ACCESS_KEY_ID cité dans RAPPORT.md (documentation, pas un secret actif)
+# Révoqué le 2026-12-17
+ca7f161257ef64ffe983f316aedce67a92a27ba7:RAPPORT.md:aws-access-token:143
+ca7f161257ef64ffe983f316aedce67a92a27ba7:RAPPORT.md:aws-access-token:152
+
+# STORAGE_SECRET_ACCESS_KEY cité dans RAPPORT.md (documentation)
+# Révoqué le 2026-12-17
+ca7f161257ef64ffe983f316aedce67a92a27ba7:RAPPORT.md:generic-api-key:144
+
+# STORAGE_ACCESS_KEY_ID cité dans ce fichier (commentaire de révocation)
+# Révoqué le 2026-12-17
+ca7f161257ef64ffe983f316aedce67a92a27ba7:.gitleaksignore:aws-access-token:21

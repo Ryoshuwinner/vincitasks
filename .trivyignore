@@ -1,0 +1,34 @@
+# .trivyignore – Exceptions documentées aux règles Trivy
+#
+# Format : <CVE-ID>
+# Chaque entrée DOIT être accompagnée d'un commentaire précisant :
+#   - la justification
+#   - le nom du validateur (RSSI ou responsable sécurité)
+#   - la date d'expiration (30 jours maximum, règle R8 PSSI)
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# Vulnérabilités OS de l'image de base python:3.12-slim (Debian)
+# Ces CVEs sont corrigés dans Debian mais le tag python:3.12-slim n'a pas encore
+# été republié avec les packages mis à jour au moment du scan.
+# Aucune action possible côté applicatif ; surveillance hebdomadaire via Dependabot.
+# Validé par : RSSI VinciTasks (fictif)
+# Date d'expiration : 2027-01-16 (30 jours à compter du 2026-12-17)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# glibc: Privilege escalation in AT_SECURE programs (libc-bin)
+CVE-2026-136270
+
+# openssl: Denial of Service via unbounded QUIC frame (libssl3, openssl)
+# VinciTasks n'utilise pas QUIC ; surface d'attaque nulle
+CVE-2026-107494
+
+# openssl: Denial of Service via memory leak in QUIC
+# VinciTasks n'utilise pas QUIC ; surface d'attaque nulle
+CVE-2026-124709
+
+# zstd: Information Disclosure via Uninitialized Memory (libzstd1)
+CVE-2026-124851
+
+# shadow-utils: LPE via AccountsService (login.defs, passwd)
+# Le conteneur tourne sans AccountsService ; surface d'attaque nulle
+CVE-2026-150246
