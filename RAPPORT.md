@@ -61,13 +61,12 @@ Les jobs `deploy-recette` et `deploy-production` du pipeline se connectent au Pi
 
 #### Comparaison des tailles d'image
 
-| Image de base | Commande build | Taille |
+| Image de base | Tag local | Taille mesurée |
 |---|---|---|
-| `python:3.12-slim` (multi-stage) | `docker build --build-arg APP_VERSION=0.0.1-local -t vincitasks:local .` | ~150 Mo |
-| `python:3.12` (image complète) | `docker build -f Dockerfile.full -t vincitasks:full .` | ~1,0 Go |
+| `python:3.12-slim` (multi-stage) | `vincitasks:slim` | **132 MB** |
+| `python:3.12` (image complète) | `vincitasks:full` | **1,17 GB** |
 
-> **Mesures à compléter après le build local avec `docker images`.**  
-> La différence s'explique par l'absence des outils de compilation, des bibliothèques de développement et des fichiers de documentation dans l'image `slim`. L'image multi-stage réduit encore la surface d'attaque en ne copiant que les packages installés (`/install`) sans conserver pip ni les caches.
+L'image `slim` est **~9× plus légère**. La différence vient de l'absence des outils de compilation, bibliothèques de développement et fichiers de documentation dans l'image `slim`. L'étape multi-stage réduit encore la surface d'attaque en ne copiant que les packages installés sans conserver pip ni ses caches.
 
 #### Résultat du test local
 
@@ -83,10 +82,13 @@ $ docker rm -f vt
 
 ### TP 2A — Image publiée sur GHCR (étape 4)
 
-#### Digest sha256 de l'image v1.0.0
+#### Digest sha256 de l'image v1.2.0 (dernière version multi-arch)
 
-> **À compléter après `git push origin v1.0.0`** : récupérer le digest avec  
-> `docker inspect --format '{{index .RepoDigests 0}}' ghcr.io/ryoshuwinner/vincitasks:1.0.0`
+```
+ghcr.io/ryoshuwinner/vincitasks@sha256:b22ef95fa25896a5570403290d8ab991ff1894674fd0abe24028fadc853d01a3
+```
+
+> Note : `v1.0.0` a été buildée avant l'ajout du support multi-arch (`linux/amd64,linux/arm64`) et ne peut pas être tirée sur le Raspberry Pi (arm64). Le digest ci-dessus correspond à `v1.2.0`, première version multi-arch stable.
 
 #### Tag vs Digest — différence en deux phrases
 
@@ -101,6 +103,14 @@ Un **tag** (`1.0.0`, `sha-abc1234`) est un pointeur muable : il peut être réat
 
 Le job `deploy-production` est bloqué jusqu'à approbation manuelle sur GitHub Actions, ce qui représente le contrôle humain avant tout changement en production.
 
+#### Capture — attente d'approbation
+
+![Écran d'attente d'approbation du déploiement production](attente approb.png)
+
+#### Capture — résumé de déploiement
+
+![Résumé de déploiement généré dans GitHub Actions Step Summary](tableau.png)
+
 ### TP 2C — Release v1.1.0 et justification semver
 
 La version `v1.1.0` est un **incrément mineur** (le chiffre du milieu passe de 0 à 1) car l'ajout du champ `priorite` sur les tâches est une **nouvelle fonctionnalité rétro-compatible** : les clients existants peuvent ignorer ce champ, et aucune interface existante n'est modifiée ni supprimée. Selon SemVer, un incrément de patch (`1.0.1`) aurait été réservé à une correction de bug ; un incrément majeur (`2.0.0`) aurait signalé une rupture de compatibilité.
@@ -111,10 +121,10 @@ La version `v1.1.0` est un **incrément mineur** (le chiffre du milieu passe de 
 
 | Événement | Heure |
 |---|---|
-| Décision de rollback | _à compléter_ |
-| Lancement du workflow `Rollback production` avec `version=1.0.0` | _à compléter_ |
-| Smoke test réussi sur `v1.0.0` | _à compléter_ |
-| **Temps de restauration total** | _à calculer_ |
+| Décision de rollback | 16:44:40 UTC+1 |
+| Lancement du workflow `Rollback production` | 16:44:40 UTC+1 |
+| Smoke test réussi sur `v1.0.1` | 16:44:58 UTC+1 |
+| **Temps de restauration total** | **18 secondes** |
 
 #### Pistes pour réduire le temps de restauration
 
