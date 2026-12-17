@@ -1,5 +1,5 @@
 # ── Étape 1 : installation des dépendances ───────────────────────────────────
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 
 WORKDIR /install
 
@@ -8,7 +8,7 @@ RUN pip install --prefix=/install --no-cache-dir -r requirements.txt
 
 
 # ── Étape 2 : image finale ────────────────────────────────────────────────────
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ARG APP_VERSION=0.0.0-dev
 ENV APP_VERSION=${APP_VERSION} \
