@@ -137,6 +137,10 @@ La version `v1.1.0` est un **incrément mineur** (le chiffre du milieu passe de 
 
 Commande exécutée : `gitleaks git -v` sur l'historique complet du dépôt.
 
+#### Leaks détectés par le job `secrets` (workflow Security)
+
+![Leaks interceptés par gitleaks dans le pipeline CI](images/leaks%20attrapé.png)
+
 | Fichier et ligne | Règle gitleaks | Vrai secret ou faux positif ? | Justification |
 |---|---|---|---|
 | `app/config.py` (ligne 7) | `generic-api-key` | **Vrai secret** (fictif) | `SECRET_KEY = "vinci-super-secret-key-2026"` — valeur en dur dans le code source, commitée dans l'historique |
@@ -175,6 +179,10 @@ Bandit (`bandit -r app wsgi.py`) lève également une alerte **B105** (*hardcode
 ### Étape 4 — Pourquoi gitleaks échoue-t-il même après suppression des secrets ?
 
 Gitleaks en mode `git` scanne l'**historique complet** du dépôt (option `fetch-depth: 0`). Même si les valeurs en dur ont été retirées du code dans un commit récent, elles restent présentes dans les blobs des commits antérieurs. Le job `secrets` les détecte donc encore. Le fichier `.gitleaksignore` liste les empreintes de ces secrets révoqués pour désactiver les alertes résiduelles sans supprimer l'historique.
+
+#### Capture — hook pre-commit refusant un commit avec un faux token `ghp_`
+
+![Hook pre-commit gitleaks refusant un commit contenant un token GitHub](images/gitleaks_refus.png)
 
 ### Étape 9 — Corrections de sécurité (TDD)
 
