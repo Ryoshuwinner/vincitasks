@@ -103,6 +103,14 @@ Un **tag** (`1.0.0`, `sha-abc1234`) est un pointeur muable : il peut être réat
 
 Le job `deploy-production` est bloqué jusqu'à approbation manuelle sur GitHub Actions, ce qui représente le contrôle humain avant tout changement en production.
 
+#### Capture — attente d'approbation
+
+![Écran d'attente d'approbation du déploiement production](attente approb.png)
+
+#### Capture — résumé de déploiement
+
+![Résumé de déploiement généré dans GitHub Actions Step Summary](tableau.png)
+
 ### TP 2C — Release v1.1.0 et justification semver
 
 La version `v1.1.0` est un **incrément mineur** (le chiffre du milieu passe de 0 à 1) car l'ajout du champ `priorite` sur les tâches est une **nouvelle fonctionnalité rétro-compatible** : les clients existants peuvent ignorer ce champ, et aucune interface existante n'est modifiée ni supprimée. Selon SemVer, un incrément de patch (`1.0.1`) aurait été réservé à une correction de bug ; un incrément majeur (`2.0.0`) aurait signalé une rupture de compatibilité.
